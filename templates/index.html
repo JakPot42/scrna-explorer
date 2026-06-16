@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}scRNA-seq Explorer — PBMC 3k{% endblock %}
+
+{% block extra_style %}
+<style>
+.stat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+             gap:0.65rem; margin-bottom:1.25rem; }
+.stat-box  { background:var(--surface); border:1px solid var(--border); border-radius:5px;
+             padding:0.65rem 0.9rem; text-align:center; }
+.stat-num  { font-size:1.5rem; font-weight:800; color:#10b981; }
+.stat-lbl  { font-size:0.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; }
+.umap-wrap { width:100%; height:520px; background:var(--surface);
+             border:1px solid var(--border); border-radius:6px; overflow:hidden;
+             margin-bottom:1.25rem; }
+.dot       { width:10px; height:10px; border-radius:50%; display:inline-block;
+             margin-right:0.45rem; vertical-align:middle; }
+.marker-chip { display:inline-block; background:var(--surface2); border:1px solid var(--border);
+               border-radius:3px; padding:0.1rem 0.45rem; font-size:0.74rem;
+               font-family:monospace; margin:0.1rem; }
+</style>
+<!-- Plotly.js via CDN — avoids adding plotly to requirements.txt -->
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div style="display:flex; align-items:baseline; gap:1rem; margin-bottom:0.25rem;">
+  <h1>Single-Cell RNA-seq Explorer</h1>
+</div>
+<p style="color:var(--muted); margin-bottom:1.25rem; font-size:0.88rem;">
+  PBMC 3k dataset — {{ n_cells }} cells · Leiden clustering (resolution={{ "%.1f"|format(0.5) }}) ·
+  Claude Haiku cell type annotation from marker genes.
+</p>
+
+<!-- Stats -->
+<div class="stat-grid">
+  <div class="stat-box">
+    <div class="stat-num">{{ total_cells }}</div>
+    <div class="stat-lbl">Cells (QC)</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-num">{{ "{:,}".format(n_genes) }}</div>
+    <div class="stat-lbl">Genes detected</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-num">{{ n_hvgs }}</div>
+    <div class="stat-lbl">Variable genes</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-num">{{ n_clusters }}</div>
+    <div class="stat-lbl">Leiden clusters</div>
+  </div>
+</div>
+
+<!-- UMAP -->
+<div class="umap-wrap" id="umap-plot"></div>
+
+<div style="font-size:0.74rem; color:var(--muted); margin-top:-0.75rem; margin-bottom:1.25rem;">
+  Hover a cluster to see markers. Click "View" in the table below for the full Claude annotation.
+  UMAP preserves local neighborhood structure — distances between clusters are not globally meaningful.
+</div>
+
+<!-- Cluster table -->
+<h2>Cell Type Annotations ({{ n_clusters }} clusters)</h2>
+<div class="card" style="padding:0;">
+  <table>
+    <thead>
+      <tr>
+        <th>Cluster</th><th>Cell Type</th><th>Lineage</th>
+        <th>Cells</th><th>Top Markers</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for c in clusters %}
+    <tr>
+      <td>
+        <span style="display:inline-flex; align-items:center; gap:0.35rem;">
+          <span class="dot" style="background:{{ c.color }};"></span>
+          <code style="font-size:0.82rem;">{{ c.id }}</code>
+        </span>
+      </td>
+      <td style="font-weight:600;">{{ c.cell_type }}</td>
+      <td style="color:var(--muted); font-size:0.82rem;">{{ c.lineage }}</td>
+      <td style="font-family:monospace; font-size:0.82rem;">{{ c.n_cells }}</td>
+      <td>
+        {% for m in c.top_markers[:5] %}
+        <span class="marker-chip">{{ m }}</span>
+        {% endfor %}
+      </td>
+      <td><a href="/cluster/{{ c.id }}" class="btn btn-outline btn-sm">View</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="source-note">
+  Dataset: PBMC 3k, 10x Genomics · Zheng et al. (2017) Nat Comm ·
+  Pipeline: normalize → log1p → HVG selection → PCA → neighbor graph → UMAP → Leiden ·
+  Differential expression: Wilcoxon rank-sum test · Annotations: Claude Haiku
+</div>
+
+<script>
+(function() {
+  var figData = {{ fig_json | safe }};
+  var config = {
+    responsive: true,
+    displayModeBar: true,
+    modeBarButtonsToRemove: ['lasso2d', 'select2d', 'autoScale2d'],
+    displaylogo: false,
+    toImageButtonOptions: { format: 'png', filename: 'pbmc3k_umap', scale: 2 },
+  };
+  Plotly.newPlot('umap-plot', figData.data, figData.layout, config);
+
+  // Navigate to cluster page on click
+  document.getElementById('umap-plot').on('plotly_click', function(data) {
+    var pt = data.points[0];
+    if (pt && pt.customdata !== undefined) {
+      window.location.href = '/cluster/' + pt.customdata;
+    }
+  });
+})();
+</script>
+{% endblock %}

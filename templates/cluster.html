@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}scRNA-seq — Cluster {{ cluster.id }}: {{ cluster.cell_type }}{% endblock %}
+
+{% block extra_style %}
+<style>
+.cluster-header { display:flex; align-items:flex-start; gap:1.25rem;
+                  margin-bottom:1.25rem; flex-wrap:wrap; }
+.color-swatch   { width:40px; height:40px; border-radius:6px; flex-shrink:0;
+                  margin-top:4px; }
+.marker-row     { display:flex; align-items:center; gap:0.65rem; margin-bottom:0.4rem; }
+.marker-gene    { font-family:monospace; font-weight:700; font-size:0.9rem;
+                  min-width:80px; color:var(--text); }
+.marker-bar-bg  { flex:1; height:8px; background:var(--border); border-radius:4px; overflow:hidden; }
+.marker-bar-fill{ height:100%; background:#10b981; border-radius:4px; transition:width 0.3s; }
+.marker-val     { font-family:monospace; font-size:0.78rem; color:var(--muted); min-width:55px;
+                  text-align:right; }
+.annotation-body{ line-height:1.85; font-size:0.92rem; color:var(--text); }
+.annotation-body b { color:#10b981; }
+.pval-badge     { font-size:0.7rem; font-family:monospace; background:var(--surface2);
+                  border:1px solid var(--border); border-radius:3px; padding:0.1rem 0.35rem;
+                  color:var(--muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:0.75rem;">
+  <a href="/" style="color:var(--muted); font-size:0.82rem; text-decoration:none;">← Dashboard</a>
+</div>
+
+<!-- Cluster header -->
+<div class="cluster-header">
+  <div class="color-swatch" style="background:{{ cluster.color }};"></div>
+  <div style="flex:1;">
+    <div style="font-size:0.8rem; color:var(--muted); margin-bottom:0.15rem;">
+      Cluster {{ cluster.id }} · {{ cluster.lineage }}
+    </div>
+    <h1>{{ ann.cell_type if ann else cluster.cell_type }}</h1>
+    <div style="color:var(--muted); font-size:0.85rem; margin-top:0.25rem;">
+      {{ cluster.n_cells }} cells ·
+      Top marker: <code style="color:var(--text);">{{ cluster.top_markers[0] }}</code>
+      (log₂FC = {{ "%.2f"|format(cluster.log_fc[0]) }},
+      p<sub>adj</sub> = {{ "%.1e"|format(cluster.pval_adj[0]) }})
+    </div>
+  </div>
+</div>
+
+<!-- Two-column layout -->
+<div style="display:grid; grid-template-columns:1fr 1.4fr; gap:1.25rem; align-items:start;">
+
+  <!-- Left: marker genes -->
+  <div>
+    <div class="card">
+      <h2>Top Differentially Expressed Genes</h2>
+      <div style="font-size:0.75rem; color:var(--muted); margin-bottom:0.85rem;">
+        Wilcoxon rank-sum test, cluster vs all other cells.
+        Bar length = log₂FC (max shown = {{ "%.1f"|format(cluster.log_fc[0]) }}).
+      </div>
+      {% set max_fc = cluster.log_fc[0] %}
+      {% for i in range(cluster.top_markers|length) %}
+      <div class="marker-row">
+        <span class="marker-gene">{{ cluster.top_markers[i] }}</span>
+        <div class="marker-bar-bg">
+          <div class="marker-bar-fill"
+               style="width:{{ ((cluster.log_fc[i] / max_fc) * 100) | int }}%;">
+          </div>
+        </div>
+        <span class="marker-val">{{ "%.2f"|format(cluster.log_fc[i]) }}</span>
+        <span class="pval-badge">{{ "%.0e"|format(cluster.pval_adj[i]) }}</span>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Cluster stats -->
+    <div class="card" style="padding:0.9rem 1.1rem;">
+      <h3>Cluster Statistics</h3>
+      <table>
+        <tr>
+          <td style="color:var(--muted); font-size:0.83rem;">Cells</td>
+          <td style="font-family:monospace; font-size:0.83rem;">{{ cluster.n_cells }}</td>
+        </tr>
+        <tr>
+          <td style="color:var(--muted); font-size:0.83rem;">% of dataset</td>
+          <td style="font-family:monospace; font-size:0.83rem;">
+            {{ "%.1f"|format(cluster.n_cells / 2638 * 100) }}%
+          </td>
+        </tr>
+        <tr>
+          <td style="color:var(--muted); font-size:0.83rem;">Leiden cluster</td>
+          <td style="font-family:monospace; font-size:0.83rem;">{{ cluster.id }}</td>
+        </tr>
+        <tr>
+          <td style="color:var(--muted); font-size:0.83rem;">Lineage</td>
+          <td style="font-size:0.83rem;">{{ cluster.lineage }}</td>
+        </tr>
+      </table>
+      <div style="margin-top:0.85rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <form method="post" action="/cluster/{{ cluster.id }}/annotate" style="display:inline;">
+          <button type="submit" class="btn btn-accent btn-sm">
+            {% if ann %}Regenerate Annotation{% else %}Generate Annotation{% endif %}
+          </button>
+        </form>
+        <a href="/" class="btn btn-outline btn-sm">← Dashboard</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Claude annotation -->
+  <div class="card">
+    <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.85rem;
+                flex-wrap:wrap;">
+      <h2 style="margin:0; flex:1;">Claude Cell Type Annotation</h2>
+      {% if ann and ann.demo_mode %}
+      <span class="badge badge-t">DEMO</span>
+      {% endif %}
+    </div>
+
+    {% if ann %}
+    <div class="annotation-body">
+      {{ ann.annotation | replace("**", "") | safe }}
+    </div>
+    <div style="margin-top:0.85rem; font-size:0.74rem; color:var(--muted);">
+      Generated {{ (ann.created_at or '')[:16] }} UTC ·
+      {% if ann.demo_mode %}Pre-baked demo annotation.{% else %}Live Claude Haiku.{% endif %}
+    </div>
+    {% else %}
+    <div style="color:var(--muted); font-size:0.88rem;">
+      No annotation yet. Click "Generate Annotation" to run Claude Haiku on the top markers.
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<div class="source-note">
+  Marker genes: Wilcoxon rank-sum test vs all other cells ·
+  Dataset: PBMC 3k (10x Genomics) — Zheng et al. (2017) Nat Comm ·
+  Annotations: Claude Haiku given top 10 differentially expressed genes + statistics
+</div>
+{% endblock %}
