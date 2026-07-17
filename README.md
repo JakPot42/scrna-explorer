@@ -107,7 +107,7 @@ config.py            DEMO_MODE, model pin, app settings
 ## Key Architecture Decisions
 
 **Why pre-computed seed data on Render:**
-scanpy + anndata + leidenalg require ~500 MB install and 30+ seconds to run the pipeline. Render's free tier has a 512 MB RAM cap and a 30-second request timeout. The pipeline runs locally to generate accurate seed data; the web server reads that data. Same separation used in P17 (Critical Mineral) for NASA SBDB data.
+scanpy + anndata + leidenalg require ~500 MB install and 30+ seconds to run the pipeline. Render's free tier has a 512 MB RAM cap and a 30-second request timeout. The pipeline runs locally to generate accurate seed data; the web server reads that data. Same separation used in Critical Mineral for NASA SBDB data.
 
 **Why Claude is doing scientific reasoning here, not rule-based extraction:**
 Every other project in this portfolio uses Claude for a well-defined extraction or prose task with deterministic logic deciding the outcome. Cell type annotation is different — there is no finite rulebook. Claude must reason from marker gene biology to cell identity, the same task a trained biologist does. The quality of the biological explanation is what makes the annotation trustworthy.
